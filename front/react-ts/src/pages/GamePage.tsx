@@ -5,99 +5,110 @@ import {
   randomSpawnSnake,
   randomSpawnApple,
   initSnakeMap,
+  updateSnakeMap,
 } from "../services/gameService";
+import { useGameLoop } from "../hooks/useGameLoop";
 import type { Direction, Position, CellType } from "../types/game";
+import { useSnake } from "../hooks/useSnake";
+
+const CONFIG = {
+  gameSpeed: 500,
+};
 
 export const GamePage = () => {
-  // === PRÉPARATION DE LA MAP ===
+
+  // === CONFIGURATION ===
   const [mapSize, setMapSize] = useState<number>(5);
 
-  const mapTotalSize = mapSize ** 2;
-  const mapGame: Position[] = initSnakeMap(mapSize);
-
-  // === INITIALISATION DU JEU ===
-  const [gameRunning, setGameRunning] = useState<boolean>(false);
+  // === ÉTAT DU JEU ===
+  const [isRunning, setIsRunning] = useState<boolean>(false);
   const [direction, setDirection] = useState<Direction>(null);
   const [victory, setVictory] = useState<boolean>(false);
   const [numberAppleEating, setNumberAppleEating] = useState<number>(0);
 
-  useEffect(() => {
-    console.log(gameRunning ? "Le jeu tourne" : "Le jeu s'arrête !");
-  }, [gameRunning]);
-
-  // === SPAWN DU SERPENT ===
+  // === INIT DU SNAKE ===
   const [positionSpawnSnake, setPositionSpawnSnake] =
     useState<Position>(() => randomSpawnSnake(mapSize));
 
-  useEffect(() => {
-    setPositionSpawnSnake(randomSpawnSnake(mapSize));
-    setAppleSpawnPosition(randomSpawnApple(snakePosition, mapSize))
-  }, [mapSize]);
-
-  // Pour le moment, le serpent ne possède qu'une seule case.
-  const snakePosition: Position[] = [positionSpawnSnake];
-
-  // === SPAWN DE LA POMME ===
+  // === INITIALISATION DE LA POMME ===
   const [appleSpawnPosition, setAppleSpawnPosition] =
     useState<Position | null>(() =>
-      randomSpawnApple(snakePosition, mapSize)
+      randomSpawnApple([positionSpawnSnake], mapSize)
     );
 
+  // === ACTION EAT APPLE ===
+  const onAppleEaten = useCallback((newSnakePosition: Position[]) => {
+    setNumberAppleEating(prev => prev + 1);
+
+    setAppleSpawnPosition(
+      randomSpawnApple(newSnakePosition, mapSize)
+    );
+  }, [mapSize]);
+
+  // === GESTION DU SNAKE ===
+  const { snakePosition, moveSnake } = useSnake(
+    positionSpawnSnake,
+    onAppleEaten
+  );
+
   // === GESTION DU CLAVIER ===
-  const handleDirection = useCallback((newDirection: string) => {
-    console.log(newDirection);
+  const handleDirection = useCallback((newDirection: Direction) => {
+    setDirection(newDirection);
   }, []);
 
   useKeyboard(handleDirection);
 
-  // === DÉTECTION DES CELLULES ===
-  const getCellType = (cellPosition: Position): CellType => {
-    // Détection de la pomme
-    if (
-      appleSpawnPosition &&
-      cellPosition.x === appleSpawnPosition.x &&
-      cellPosition.y === appleSpawnPosition.y
-    ) {
-      return "apple";
-    }
+  // === RÉINITIALISATION LORS DU CHANGEMENT DE MAP ===
+  useEffect(() => {
+    setIsRunning(false);
+    setVictory(false);
+    setNumberAppleEating(0);
+    setDirection(null);
 
-    // Détection du serpent
-    const snakeIndex = snakePosition.findIndex(
-      (snake) =>
-        snake.x === cellPosition.x &&
-        snake.y === cellPosition.y
+    const newSnakePosition = randomSpawnSnake(mapSize);
+
+    setPositionSpawnSnake(newSnakePosition);
+    setAppleSpawnPosition(
+      randomSpawnApple([newSnakePosition], mapSize)
     );
 
-    if (snakeIndex === 0) return "head";
-    if (snakeIndex !== -1) return "snake";
-
-    return "empty";
-  };
-
-  // === COULEURS DES CELLULES ===
-  const cellColors: Record<CellType, string> = {
-    empty: "bg-slate-700",
-    snake: "bg-green-500",
-    head: "bg-green-300",
-    apple: "bg-red-400",
-  };
-
+  }, [mapSize]);
 
   // === DÉTECTION DE LA VICTOIRE ===
   useEffect(() => {
     if (appleSpawnPosition === null) {
-      setGameRunning(false);
+      setIsRunning(false);
       setVictory(true);
       setDirection(null);
     }
   }, [appleSpawnPosition]);
 
-  console.log(direction)
+  // === ACTUALISATION DE LA MAP ===
+  const mapGame = updateSnakeMap(
+    initSnakeMap(mapSize),
+    snakePosition,
+    appleSpawnPosition
+  );
+
+  // === GAME LOOP ===
+  useGameLoop(() => {
+    moveSnake(direction, appleSpawnPosition);
+  }, CONFIG.gameSpeed, isRunning);
+
+  // === COULEURS DES CELLULES ===
+  const cellColors: Record<CellType, string> = {
+    EMPTY: "bg-slate-700",
+    SNAKE: "bg-purple-500",
+    HEAD: "bg-green-300",
+    APPLE: "bg-red-400",
+  };
+
   return (
     <div className="flex flex-col justify-center items-center gap-4">
+
       <span>Bonjour</span>
 
-      {/* Configuration */}
+      {/* CONFIGURATION */}
       <div>
         <span>Configuration</span>
         <br />
@@ -116,8 +127,12 @@ export const GamePage = () => {
 
         <br />
 
-        <button onClick={() => setGameRunning(!gameRunning)}>
-          {gameRunning ? "Pause" : "Démarrer"}
+        <button
+          className="bg-white text-black rounded-lg px-2"
+          onClick={() => setIsRunning(prev => !prev)}
+          disabled={victory}
+        >
+          {isRunning ? "Pause" : "Démarrer"}
         </button>
 
         <div>
@@ -125,38 +140,30 @@ export const GamePage = () => {
         </div>
       </div>
 
-      {/* Victoire */}
+      {/* VICTOIRE */}
       {victory && (
         <div>
           VICTOIRE
         </div>
       )}
 
-      {/* Rendu de la map */}
+      {/* MAP */}
       <section
         className="grid gap-1 border border-slate-600 p-1 w-fit"
         style={{
           gridTemplateColumns: `repeat(${mapSize}, 40px)`,
         }}
       >
-        {mapGame.map((item, index) => {
-          const cellType = getCellType(item);
-
-          return (
-            <div
-              key={index}
-              className={`h-[40px] w-[40px] rounded flex items-center justify-center ${cellColors[cellType]}`}
-            >
-              {
-              /* cellType === "empty"
-                ? `${item.x}/${item.y}`
-                : "" 
-                */
-                }
-            </div>
-          );
-        })}
+        {mapGame.map((item, index) => (
+          <div
+            key={index}
+            className={`h-[40px] w-[40px] rounded flex items-center justify-center ${cellColors[item.cellType]}`}
+          >
+            {item.cellType === "EMPTY" ? "." : ""}
+          </div>
+        ))}
       </section>
+
     </div>
   );
 };

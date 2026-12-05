@@ -1,26 +1,24 @@
-import {useEffect} from "react"
-
+import { useEffect } from "react"
+import type { Direction } from "../types/game";
 
 export const useKeyboard = (
-    onDirectionChange : (direction : string)=>void
-)=>{
+    onDirectionChange: (direction: Direction) => void
+) => {
     useEffect(
-        ()=>{
-            console.log("Déclanhement du hook")
-            const handleKeyDown = (event : KeyboardEvent)=>{
-                console.log("Changement de direction : ", event.key)
-                const keys : Record<string,string> =  {
-                    ArrowUp : "UP",
-                    ArrowDown : "DOWN",
-                    ArrowLeft : "LEFT",
-                    ArrowRight : "RIGHT",
-                    z : "UP",
-                    s : "DOWN",
-                    q : "LEFT",
-                    d : "RIGHT",
+        () => {
+            const handleKeyDown = (event: KeyboardEvent) => {
+                const keys: Record<string, Direction> = {
+                    ArrowUp: "TOP",
+                    ArrowDown: "DOWN",
+                    ArrowLeft: "LEFT",
+                    ArrowRight: "RIGHT",
+                    z: "TOP",
+                    s: "DOWN",
+                    q: "LEFT",
+                    d: "RIGHT",
                 }
                 const direction = keys[event.key]
-                if(direction){
+                if (direction) {
                     event.preventDefault();
                     onDirectionChange(direction)
                 }
@@ -29,6 +27,6 @@ export const useKeyboard = (
 
             window.addEventListener("keydown", handleKeyDown)
 
-            return ()=>window.removeEventListener("keydown", handleKeyDown)
+            return () => window.removeEventListener("keydown", handleKeyDown)
         }, [onDirectionChange])
 }
