@@ -22,7 +22,7 @@ export const MapGame = ({
 
     const cellColors: Record<CellType, string> = {
         EMPTY: "bg-slate-700",
-        SNAKE: "bg-purple-500",
+        SNAKE: "bg-green-400",
         HEAD: "bg-green-300",
         APPLE: "bg-slate-700",
     };
