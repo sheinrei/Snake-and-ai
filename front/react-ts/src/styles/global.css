@@ -6,3 +6,39 @@ html, body, #root{
     background-color : #ffffff;
 
 }
+
+
+
+
+
+/* Aparance du snake */
+.cell-head {
+    position: relative;
+    background: linear-gradient(135deg, #5dffb5, #00c878);
+    border: 2px solid #baffdf;
+    border-radius: 7px;
+    box-shadow:
+      0 0 8px #00ff9d,
+      0 0 18px rgba(0, 255, 157, 0.6);
+  }
+  
+  /* Les deux yeux */
+  .cell-head::before,
+  .cell-head::after {
+    content: "";
+    position: absolute;
+    top: 25%;
+    width: 5px;
+    height: 7px;
+    background: #10251c;
+    border-radius: 50%;
+    box-shadow: inset 1px 1px 0 white;
+  }
+  
+  .cell-head::before {
+    left: 22%;
+  }
+  
+  .cell-head::after {
+    right: 22%;
+  }

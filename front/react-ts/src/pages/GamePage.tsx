@@ -1,83 +1,87 @@
 
 import { useState, useCallback, useEffect } from "react";
-import { useKeyboard } from "../hooks/useKeyboard";
+//Services
 import {
   randomSpawnSnake,
   randomSpawnApple,
   initSnakeMap,
   updateSnakeMap,
-} from "../services/gameService";
+} from "../services/gameService"
+//hooks
+import { useKeyboard } from "../hooks/useKeyboard";
 import { useGameLoop } from "../hooks/useGameLoop";
-import type { Direction, Position, CellType } from "../types/game";
 import { useSnake } from "../hooks/useSnake";
+//components
+import { MapGame } from "../components/game/MapGame";
+//types
+import type { Direction, Position } from "../types/game";
+import { ScoringTab } from "../components/game/ScoringTab";
+import { ConfigGameInterface } from "../components/game/ConfigGameInterface";
+
 
 const CONFIG = {
-  gameSpeed: 500,
+  gameSpeed: 200,
+  mapSize : 8
 };
 
 export const GamePage = () => {
 
   // === CONFIGURATION ===
-  const [mapSize, setMapSize] = useState<number>(5);
+  const [mapSize, setMapSize] = useState<number>(CONFIG.mapSize);
 
   // === ÉTAT DU JEU ===
-  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isRunning, setIsRunning] = useState<boolean>(true);
   const [direction, setDirection] = useState<Direction>(null);
   const [victory, setVictory] = useState<boolean>(false);
   const [numberAppleEating, setNumberAppleEating] = useState<number>(0);
+  const [isKilled, setIsKilled ] = useState<boolean>(false)
+  const [numberMove, setNumberMove] = useState<number>(0)
+  const [gameSpeed, setGameSpeed ] = useState<number>(CONFIG.gameSpeed)
 
   // === INIT DU SNAKE ===
-  const [positionSpawnSnake, setPositionSpawnSnake] =
-    useState<Position>(() => randomSpawnSnake(mapSize));
+  const [positionSpawnSnake, setPositionSpawnSnake] = useState<Position>(() => randomSpawnSnake(mapSize));
 
   // === INITIALISATION DE LA POMME ===
-  const [appleSpawnPosition, setAppleSpawnPosition] =
-    useState<Position | null>(() =>
-      randomSpawnApple([positionSpawnSnake], mapSize)
-    );
+  const [appleSpawnPosition, setAppleSpawnPosition] = useState<Position | null>(() => randomSpawnApple([positionSpawnSnake], mapSize));
 
   // === ACTION EAT APPLE ===
   const onAppleEaten = useCallback((newSnakePosition: Position[]) => {
     setNumberAppleEating(prev => prev + 1);
-
-    setAppleSpawnPosition(
-      randomSpawnApple(newSnakePosition, mapSize)
-    );
+    setAppleSpawnPosition(randomSpawnApple(newSnakePosition, mapSize));
   }, [mapSize]);
 
   // === GESTION DU SNAKE ===
-  const { snakePosition, moveSnake } = useSnake(
-    positionSpawnSnake,
-    onAppleEaten
-  );
+  const { snakePosition, moveSnake, resetSnake } = useSnake(positionSpawnSnake,onAppleEaten);
 
   // === GESTION DU CLAVIER ===
   const handleDirection = useCallback((newDirection: Direction) => {
     setDirection(newDirection);
   }, []);
-
   useKeyboard(handleDirection);
 
+
   // === RÉINITIALISATION LORS DU CHANGEMENT DE MAP ===
-  useEffect(() => {
-    setIsRunning(false);
+  const handleReset = useCallback(() => {
+    setIsRunning(true);
     setVictory(false);
     setNumberAppleEating(0);
     setDirection(null);
+    setIsKilled(false)
+    setNumberMove(0)
+
 
     const newSnakePosition = randomSpawnSnake(mapSize);
-
     setPositionSpawnSnake(newSnakePosition);
-    setAppleSpawnPosition(
-      randomSpawnApple([newSnakePosition], mapSize)
-    );
-
+    resetSnake(newSnakePosition)
+    setAppleSpawnPosition( randomSpawnApple([newSnakePosition], mapSize));
   }, [mapSize]);
+  useEffect(()=>handleReset(), [handleReset])
+
 
   // === DÉTECTION DE LA VICTOIRE ===
   useEffect(() => {
     if (appleSpawnPosition === null) {
-      setIsRunning(false);
+      //setIsRunning(false);
       setVictory(true);
       setDirection(null);
     }
@@ -92,52 +96,29 @@ export const GamePage = () => {
 
   // === GAME LOOP ===
   useGameLoop(() => {
-    moveSnake(direction, appleSpawnPosition);
-  }, CONFIG.gameSpeed, isRunning);
+    const result = moveSnake(direction, appleSpawnPosition, mapSize, setNumberMove);
+    if (result.killed) {
+      setIsKilled(true);
+      setIsRunning(false);
+      setDirection(null)
+    }
+}, gameSpeed, isRunning);
 
   // === COULEURS DES CELLULES ===
-  const cellColors: Record<CellType, string> = {
-    EMPTY: "bg-slate-700",
-    SNAKE: "bg-purple-500",
-    HEAD: "bg-green-300",
-    APPLE: "bg-red-400",
-  };
 
   return (
     <div className="flex flex-col justify-center items-center gap-4">
 
-      <span>Bonjour</span>
 
       {/* CONFIGURATION */}
       <div>
-        <span>Configuration</span>
-        <br />
+       
 
-        <label htmlFor="mapSize">Taille de la map </label>
+        <ScoringTab
+          numberApple={numberAppleEating}
+          numberMove={numberMove}
+          />
 
-        <input
-          value={mapSize}
-          min={5}
-          max={20}
-          onChange={(e) => setMapSize(Number(e.target.value))}
-          type="number"
-          id="mapSize"
-          className="bg-white text-black w-12 text-center"
-        />
-
-        <br />
-
-        <button
-          className="bg-white text-black rounded-lg px-2"
-          onClick={() => setIsRunning(prev => !prev)}
-          disabled={victory}
-        >
-          {isRunning ? "Pause" : "Démarrer"}
-        </button>
-
-        <div>
-          Nombre de pommes mangées : {numberAppleEating}
-        </div>
       </div>
 
       {/* VICTOIRE */}
@@ -147,23 +128,24 @@ export const GamePage = () => {
         </div>
       )}
 
-      {/* MAP */}
-      <section
-        className="grid gap-1 border border-slate-600 p-1 w-fit"
-        style={{
-          gridTemplateColumns: `repeat(${mapSize}, 40px)`,
-        }}
-      >
-        {mapGame.map((item, index) => (
-          <div
-            key={index}
-            className={`h-[40px] w-[40px] rounded flex items-center justify-center ${cellColors[item.cellType]}`}
-          >
-            {item.cellType === "EMPTY" ? "." : ""}
-          </div>
-        ))}
-      </section>
+      {/* MAP DU JEU*/}
+      <div className="flex gap-8">
+        <MapGame
+            mapData={mapGame}
+            mapSize={mapSize}
+            isKilled={isKilled}
+            appleEaten={numberAppleEating}
+            handleReset={handleReset}
+            direction={direction}
+            />
 
+        <ConfigGameInterface
+          setMapSize={setMapSize}
+          setSpeedGame={setGameSpeed}
+          mapSize={mapSize}
+          speedGame={gameSpeed}
+        />
+      </div>
     </div>
   );
 };

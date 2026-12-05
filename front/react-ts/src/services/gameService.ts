@@ -1,6 +1,8 @@
 
 import type { Position, MapData, CellType } from "../types/game";
 
+
+
 // Initialisation de la map
 export const initSnakeMap = (mapSize: number): MapData[] => {
   return Array.from({ length: mapSize * mapSize }, (_, index) => ({
@@ -12,6 +14,8 @@ export const initSnakeMap = (mapSize: number): MapData[] => {
   }));
 };
 
+
+
 // Génération d'une position aléatoire pour le snake
 export const randomSpawnSnake = (size: number): Position => {
   return {
@@ -19,6 +23,8 @@ export const randomSpawnSnake = (size: number): Position => {
     y: Math.floor(Math.random() * size)
   };
 };
+
+
 
 // Génération d'une position aléatoire pour la pomme
 export const randomSpawnApple = (
@@ -48,6 +54,10 @@ export const randomSpawnApple = (
   return availablePositions[randomIndex];
 };
 
+
+
+
+
 // Mise à jour des types de cellules sur la map
 export const updateSnakeMap = (
   map: MapData[],
@@ -56,7 +66,6 @@ export const updateSnakeMap = (
 ): MapData[] => {
 
   return map.map(cell => {
-
     const isSnake = snakePosition.some(
       position =>
         position.x === cell.coordinate.x &&
@@ -88,3 +97,25 @@ export const updateSnakeMap = (
 
 
 
+
+export const detectSnakeKilled = (
+  gameMap:MapData[],
+) : boolean=>{
+
+  console.log(gameMap)
+  
+  const snakeHead = gameMap.filter((item)=>item.cellType == "HEAD")
+  if(!snakeHead.length) return true 
+
+  return false
+
+/*
+  gameMap.forEach((item)=>{
+
+    const x = item.coordinate.x;
+    const y = item.coordinate.y;    
+
+  })
+    */
+
+}
