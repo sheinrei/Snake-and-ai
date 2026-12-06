@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+
+storage-q-table
+q_table.json
+
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
