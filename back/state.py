@@ -71,6 +71,7 @@ def get_state(map_game, snake_body, last_direction, total_apple_eaten, size):
         "barrier_ahead": barrier_ahead,
         "map_size": size,
         "is_win": is_win,
+        "local_map": get_local_map(map_game, position_head, size)
     }
 
 
@@ -87,7 +88,7 @@ def encode_state(state):
     direction = state["last_direction"]
     barriers = state["barrier_ahead"]
     snake_body_length = len(state["snake_body"])
-    
+    local_map = state["local_map"]
     match direction:
         case "TOP":
             danger_front = barriers["top"]
@@ -135,7 +136,8 @@ def encode_state(state):
         int(apple_left),
         int(apple_right),
         int(snake_body_length),
-        str(distance_apple)
+        str(distance_apple),
+        local_map
     )
 
 
@@ -176,3 +178,52 @@ def get_apple_distance(head, apple):
         abs(head["x"] - apple["x"])
         + abs(head["y"] - apple["y"])
     )
+
+
+
+
+def get_local_map(map_game, position_head, size, radius=2):
+    """
+    Retourne une représentation locale de la map autour de la tête.
+    radius=2 donne une matrice de 5x5.
+    """
+
+    head_x = position_head["x"]
+    head_y = position_head["y"]
+
+    local_map = []
+
+    for y in range(head_y - radius, head_y + radius + 1):
+        row = []
+
+        for x in range(head_x - radius, head_x + radius + 1):
+
+            # En dehors de la map
+            if x < 0 or x >= size or y < 0 or y >= size:
+                row.append(4)
+                continue
+
+            # Recherche de la cellule correspondante
+            cell = next(
+                (
+                    cell for cell in map_game
+                    if cell["coordinate"]["x"] == x
+                    and cell["coordinate"]["y"] == y
+                ),
+                None
+            )
+
+            if cell is None:
+                row.append(4)
+            elif cell["cell_type"] == "HEAD":
+                row.append(2)
+            elif cell["cell_type"] == "SNAKE":
+                row.append(1)
+            elif cell["cell_type"] == "APPLE":
+                row.append(3)
+            else:
+                row.append(0)
+
+        local_map.append(row)
+
+    return tuple(tuple(row) for row in local_map)

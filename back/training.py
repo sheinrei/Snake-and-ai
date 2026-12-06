@@ -187,4 +187,4 @@ def train(number_episodes):
 
 
 if __name__ == "__main__":
-    train(300000)
+    train(10000)
