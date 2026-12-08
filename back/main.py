@@ -110,17 +110,20 @@ def is_eating(new_head, game_map):
 
 def detect_collision(new_head, snake_body, eating):
 
-    # Collision avec les murs
     if not (
         0 <= new_head["x"] < size
         and 0 <= new_head["y"] < size
     ):
-        return True
+        return "WALL_COLLISION"
 
-    # La queue libère sa case si le serpent ne mange pas
     body_to_check = snake_body if eating else snake_body[:-1]
 
-    return new_head in body_to_check
+    if new_head in body_to_check:
+        return "BODY_COLLISION"
+
+    return None
+
+
 
 
 def sync_game_map(game_map, snake_body):
@@ -174,9 +177,11 @@ def move_snake(direction, game_map, snake_body):
     eating = is_eating(new_head, game_map)
 
     # Détection des collisions
-    if detect_collision(new_head, snake_body, eating):
+    collision = detect_collision(new_head, snake_body, eating)
+
+    if collision:
         is_killed = True
-        return "DEATH"
+        return collision
 
     # Ajouter la nouvelle tête
     snake_body.insert(0, new_head)

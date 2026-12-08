@@ -2,10 +2,16 @@
 from .main import get_position_item
 
 
+# ============================================================
+# MAP / ENVIRONMENT
+# ============================================================
+
 def get_barrier(map_game, position_head, size):
     """
-    Recherche les positions autour de head, si elles correspondent à "SNAKE" ou "HEAD" ainsi que 
+    Détecte les obstacles autour de la tête.
+    True = mur ou segment du serpent.
     """
+
     x = position_head["x"]
     y = position_head["y"]
 
@@ -17,25 +23,20 @@ def get_barrier(map_game, position_head, size):
     }
 
     for cell in map_game:
-
         cell_x = cell["coordinate"]["x"]
         cell_y = cell["coordinate"]["y"]
 
-        # Case juste au-dessus
         if cell_x == x and cell_y == y - 1:
-            barriers["top"] = cell["cell_type"] in ["SNAKE", "HEAD"]
+            barriers["top"] = cell["cell_type"] in ("SNAKE", "HEAD")
 
-        # Case juste en-dessous
         elif cell_x == x and cell_y == y + 1:
-            barriers["down"] = cell["cell_type"] in ["SNAKE", "HEAD"]
+            barriers["down"] = cell["cell_type"] in ("SNAKE", "HEAD")
 
-        # Case à gauche
         elif cell_x == x - 1 and cell_y == y:
-            barriers["left"] = cell["cell_type"] in ["SNAKE", "HEAD"]
+            barriers["left"] = cell["cell_type"] in ("SNAKE", "HEAD")
 
-        # Case à droite
         elif cell_x == x + 1 and cell_y == y:
-            barriers["right"] = cell["cell_type"] in ["SNAKE", "HEAD"]
+            barriers["right"] = cell["cell_type"] in ("SNAKE", "HEAD")
 
     # Détection des murs
     barriers["top"] = barriers["top"] or y == 0
@@ -46,11 +47,141 @@ def get_barrier(map_game, position_head, size):
     return barriers
 
 
+def get_local_map(map_game, position_head, direction, size, radius=2):
+    """
+    Retourne une matrice locale orientée selon le serpent.
+
+    0 = vide
+    1 = corps
+    2 = tête
+    3 = pomme
+    4 = hors map
+
+    La tête regarde toujours vers le haut de la matrice.
+    """
+
+    head_x = position_head["x"]
+    head_y = position_head["y"]
+
+    directions = {
+        "TOP": (0, -1),
+        "RIGHT": (1, 0),
+        "DOWN": (0, 1),
+        "LEFT": (-1, 0)
+    }
+
+    if direction not in directions:
+        raise ValueError(f"Direction invalide : {direction}")
+
+    forward_x, forward_y = directions[direction]
+
+    right_x = -forward_y
+    right_y = forward_x
+
+    cells = {
+        (
+            cell["coordinate"]["x"],
+            cell["coordinate"]["y"]
+        ): cell["cell_type"]
+        for cell in map_game
+    }
+
+    values = {
+        "EMPTY": 0,
+        "SNAKE": 1,
+        "HEAD": 2,
+        "APPLE": 3
+    }
+
+    local_map = []
+
+    for row in range(radius * 2 + 1):
+        line = []
+        forward = radius - row
+
+        for col in range(radius * 2 + 1):
+            lateral = col - radius
+
+            x = head_x + forward * forward_x + lateral * right_x
+            y = head_y + forward * forward_y + lateral * right_y
+
+            if x < 0 or x >= size or y < 0 or y >= size:
+                line.append(4)
+                continue
+
+            cell_type = cells.get((x, y), "EMPTY")
+
+            if cell_type not in values:
+                raise ValueError(f"Type de cellule inconnu : {cell_type}")
+
+            line.append(values[cell_type])
+
+        local_map.append(tuple(line))
+
+    return tuple(local_map)
 
 
+def get_full_map(map_game, size):
+    """
+    Retourne la carte complète avec une bordure artificielle.
 
-def get_state(map_game, snake_body, last_direction, total_apple_eaten, size):
+    0 = vide
+    1 = corps
+    2 = tête
+    3 = pomme
+    4 = mur
+    """
 
+    cells = {
+        (
+            cell["coordinate"]["x"],
+            cell["coordinate"]["y"]
+        ): cell["cell_type"]
+        for cell in map_game
+    }
+
+    values = {
+        "EMPTY": 0,
+        "SNAKE": 1,
+        "HEAD": 2,
+        "APPLE": 3
+    }
+
+    full_map = []
+
+    for y in range(-1, size + 1):
+        line = []
+
+        for x in range(-1, size + 1):
+
+            # Bordure artificielle
+            if x == -1 or x == size or y == -1 or y == size:
+                line.append(4)
+                continue
+
+            cell_type = cells.get((x, y), "EMPTY")
+
+            if cell_type not in values:
+                raise ValueError(f"Type de cellule inconnu : {cell_type}")
+
+            line.append(values[cell_type])
+
+        full_map.append(tuple(line))
+
+    return tuple(full_map)
+
+
+# ============================================================
+# STATE V1
+# ============================================================
+
+def get_state(
+    map_game,
+    snake_body,
+    last_direction,
+    total_apple_eaten,
+    size
+):
     position_head = snake_body[0].copy()
     is_win = len(snake_body) >= size ** 2
 
@@ -59,87 +190,165 @@ def get_state(map_game, snake_body, last_direction, total_apple_eaten, size):
 
     barrier_ahead = get_barrier(map_game, position_head, size)
 
+    tail = snake_body[-1]
+
+    tail_distance = (
+        abs(position_head["x"] - tail["x"])
+        + abs(position_head["y"] - tail["y"])
+    )
+
+    tail_direction = None
+
+    if len(snake_body) >= 2:
+        previous_tail = snake_body[-2]
+
+        dx = tail["x"] - previous_tail["x"]
+        dy = tail["y"] - previous_tail["y"]
+
+        directions = {
+            (0, -1): "TOP",
+            (1, 0): "RIGHT",
+            (0, 1): "DOWN",
+            (-1, 0): "LEFT"
+        }
+
+        tail_direction = directions[(dx, dy)]
+
     return {
         "position_apple": position_apple,
         "position_head": position_head,
+
         "snake_body": tuple(
             (part["x"], part["y"])
             for part in snake_body
         ),
+
+        "tail_direction": tail_direction,
+        "tail_distance": tail_distance,
         "last_direction": last_direction,
         "total_apple_eaten": total_apple_eaten,
         "barrier_ahead": barrier_ahead,
         "map_size": size,
         "is_win": is_win,
-        "local_map": get_local_map(map_game, position_head, size)
+
+        "local_map": get_local_map(
+            map_game,
+            position_head,
+            last_direction,
+            size
+        )
     }
-
-
 
 
 def encode_state(state):
     if state["is_win"]:
         return ("WIN",)
+
     if state["position_apple"] is None:
         raise ValueError("État invalide : aucune pomme disponible.")
-    
+
     head = state["position_head"]
     apple = state["position_apple"]
     direction = state["last_direction"]
-    barriers = state["barrier_ahead"]
-    snake_body_length = len(state["snake_body"])
-    local_map = state["local_map"]
-    match direction:
-        case "TOP":
-            danger_front = barriers["top"]
-            danger_left = barriers["left"]
-            danger_right = barriers["right"]
 
-        case "DOWN":
-            danger_front = barriers["down"]
-            danger_left = barriers["right"]
-            danger_right = barriers["left"]
+    directions = {
+        "TOP": (0, -1),
+        "RIGHT": (1, 0),
+        "DOWN": (0, 1),
+        "LEFT": (-1, 0)
+    }
 
-        case "LEFT":
-            danger_front = barriers["left"]
-            danger_left = barriers["down"]
-            danger_right = barriers["top"]
+    forward_x, forward_y = directions[direction]
 
-        case "RIGHT":
-            danger_front = barriers["right"]
-            danger_left = barriers["top"]
-            danger_right = barriers["down"]
+    right_x = -forward_y
+    right_y = forward_x
 
-        case _:
-            raise ValueError("Direction inconnue")
+    dx = apple["x"] - head["x"]
+    dy = apple["y"] - head["y"]
 
-    distance_x = abs(apple["x"] - head["x"])
-    distance_y = abs(apple["y"] - head["y"])
+    forward_distance = dx * forward_x + dy * forward_y
+    lateral_distance = dx * right_x + dy * right_y
+
+    apple_front = int(forward_distance > 0)
+    apple_back = int(forward_distance < 0)
+    apple_left = int(lateral_distance < 0)
+    apple_right = int(lateral_distance > 0)
+
+    distance = abs(dx) + abs(dy)
+
     distance_apple = (
-        "NEAR" if distance_x + distance_y <= 2
-        else "MEDIUM" if distance_x + distance_y <= 5
+        "NEAR" if distance <= 2
+        else "MEDIUM" if distance <= 5
         else "FAR"
-        )
-
-    apple_top = apple["y"] < head["y"]
-    apple_down = apple["y"] > head["y"]
-    apple_left = apple["x"] < head["x"]
-    apple_right = apple["x"] > head["x"]
-
-    return (
-        int(danger_front),
-        int(danger_left),
-        int(danger_right),
-        direction,
-        int(apple_top),
-        int(apple_down),
-        int(apple_left),
-        int(apple_right),
-        int(snake_body_length),
-        str(distance_apple),
-        local_map
     )
 
+    return (
+        state["local_map"],
+        apple_front,
+        apple_back,
+        apple_left,
+        apple_right,
+        len(state["snake_body"]),
+        distance_apple
+    )
+
+
+# ====================================================
+# STATE V2 - FULL MAP
+# ====================================================
+
+def get_state_v2(
+    map_game,
+    snake_body,
+    last_direction,
+    size
+):
+    """
+    Construit l'état V2 avec la carte complète et le corps ordonné.
+    """
+
+    position_head = snake_body[0].copy()
+
+    apples = get_position_item(map_game, "APPLE")
+    position_apple = apples[0].copy() if apples else None
+
+    return {
+        "position_apple": position_apple, #Position de la pomme
+        "position_head": position_head, # Position de la tête
+        "snake_body": tuple(    # Position ordonnées des parties du corp
+            (part["x"], part["y"])
+            for part in snake_body
+        ),
+        "last_direction": last_direction, # Dernière direction
+        "is_win": len(snake_body) >= size ** 2, 
+        "full_map": get_full_map(   # Remplacement de la local map on lui donne la map complète
+            map_game,
+            size
+        )
+    }
+
+
+def encode_state_v2(state):
+    """
+    Encode la carte complète, le corps ordonné et la direction.
+    """
+
+    if state["is_win"]:
+        return ("WIN",)
+
+    if state["position_apple"] is None:
+        raise ValueError("État invalide : aucune pomme disponible.")
+
+    return (
+        state["full_map"],
+        state["snake_body"],
+        state["last_direction"]
+    )
+
+
+# ============================================================
+# REWARD
+# ============================================================
 
 def calculate_reward(event, old_distance=None, new_distance=None):
 
@@ -150,7 +359,7 @@ def calculate_reward(event, old_distance=None, new_distance=None):
         case "EAT":
             return 10
 
-        case "DEATH":
+        case "DEATH" | "WALL_COLLISION" | "BODY_COLLISION":
             return -10
 
         case "WIN":
@@ -170,60 +379,15 @@ def calculate_reward(event, old_distance=None, new_distance=None):
             return reward
 
         case _:
-            raise ValueError("Événement inconnu")
+            raise ValueError(f"Événement inconnu : {event}")
 
 
+
+# ===================================================================
+# UTILITAIRES
+# ===================================================================
 def get_apple_distance(head, apple):
     return (
         abs(head["x"] - apple["x"])
         + abs(head["y"] - apple["y"])
     )
-
-
-
-
-def get_local_map(map_game, position_head, size, radius=2):
-    """
-    Retourne une représentation locale de la map autour de la tête.
-    radius=2 donne une matrice de 5x5.
-    """
-
-    head_x = position_head["x"]
-    head_y = position_head["y"]
-
-    local_map = []
-
-    for y in range(head_y - radius, head_y + radius + 1):
-        row = []
-
-        for x in range(head_x - radius, head_x + radius + 1):
-
-            # En dehors de la map
-            if x < 0 or x >= size or y < 0 or y >= size:
-                row.append(4)
-                continue
-
-            # Recherche de la cellule correspondante
-            cell = next(
-                (
-                    cell for cell in map_game
-                    if cell["coordinate"]["x"] == x
-                    and cell["coordinate"]["y"] == y
-                ),
-                None
-            )
-
-            if cell is None:
-                row.append(4)
-            elif cell["cell_type"] == "HEAD":
-                row.append(2)
-            elif cell["cell_type"] == "SNAKE":
-                row.append(1)
-            elif cell["cell_type"] == "APPLE":
-                row.append(3)
-            else:
-                row.append(0)
-
-        local_map.append(row)
-
-    return tuple(tuple(row) for row in local_map)

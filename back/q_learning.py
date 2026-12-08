@@ -2,7 +2,7 @@
 import random
 import json
 import os
-
+import tempfile
 
 # =========================
 # CONFIGURATION
@@ -13,9 +13,9 @@ ACTIONS = ("STRAIGHT", "LEFT", "RIGHT")
 ALPHA = 0.1          # Vitesse d'apprentissage
 GAMMA = 0.9          # Importance des récompenses futures
 
-EPSILON = 1      # Probabilité initiale d'exploration
-EPSILON_MIN = 0.05   # Exploration minimale
-EPSILON_DECAY = 0.99995  # Diminution progressive
+EPSILON = 0.015   # Probabilité initiale d'exploration
+EPSILON_MIN = 0.015 # Exploration minimale
+EPSILON_DECAY = 1  # Diminution progressive 
 
 Q_TABLE_FILE = "q_table.json"
 
@@ -27,54 +27,75 @@ Q_TABLE_FILE = "q_table.json"
 q_table = {}
 
 
-def get_q_values(state):
+
+def make_hashable(value):
     """
-    Récupère les valeurs Q d'un état.
-    Si l'état n'existe pas, initialise ses actions à 0.
+    Convertit récursivement les listes en tuples
+    pour rendre un état utilisable comme clé de dictionnaire.
     """
+    if isinstance(value, list):
+        return tuple(make_hashable(item) for item in value)
+
+    return value
+
+def get_q_values(state, create=True):
 
     if state not in q_table:
+        if not create:
+            return {
+                action: 0.0 for action in ACTIONS
+            }
+
         q_table[state] = {
             action: 0.0 for action in ACTIONS
         }
 
     return q_table[state]
 
-
 # =========================
 # CHOIX D'UNE ACTION
 # =========================
 
-def choose_action(state):
+def choose_action(state, training=True, return_details=False):
     """
     Choisit une action avec la stratégie epsilon-greedy.
 
-    Exploration :
-        Choisit une action aléatoire.
-
-    Exploitation :
-        Choisit l'action avec la meilleure valeur Q.
+    return_details permet de récupérer les Q-values
+    et les informations sur la décision.
     """
 
-    values = get_q_values(state)
+    values = get_q_values(state, create=training)
 
     # Exploration
-    if random.random() < EPSILON:
-        return random.choice(ACTIONS)
+    explored = random.random() < EPSILON if training else False
 
-    # Exploitation
-    best_value = max(values.values())
+    if explored:
+        action = random.choice(ACTIONS)
+    else:
+        best_value = max(values.values())
 
-    # Plusieurs actions peuvent avoir la même valeur.
-    # On en choisit une aléatoirement pour éviter les biais.
-    best_actions = [
-        action
-        for action, value in values.items()
-        if value == best_value
-    ]
+        best_actions = [
+            action
+            for action, value in values.items()
+            if value == best_value
+        ]
 
-    return random.choice(best_actions)
+        action = random.choice(best_actions)
 
+    if not return_details:
+        return action
+
+    return {
+        "action": action,
+        "q_values": dict(values),
+        "explored": explored,
+        "best_value": max(values.values()),
+        "q_gap": (
+            sorted(values.values(), reverse=True)[0]
+            - sorted(values.values(), reverse=True)[1]
+            if len(values) > 1 else 0
+        )
+    }
 
 # =========================
 # APPRENTISSAGE
@@ -91,7 +112,7 @@ def update_q_table(state, action, reward, next_state, done):
     done       : indique si la partie est terminée
     """
 
-    current_values = get_q_values(state)
+    current_values = get_q_values(state, )
 
     current_q = current_values[action]
 
@@ -131,25 +152,46 @@ def decay_epsilon():
 # SAUVEGARDE
 # =========================
 
+
+
 def save_q_table():
     """
-    Sauvegarde la Q-table dans un fichier JSON.
-
-    Les états étant des tuples, on les convertit
-    en chaînes JSON pour pouvoir les stocker.
+    Sauvegarde directement la Q-table dans le JSON.
+    Écriture progressive pour limiter la consommation mémoire.
     """
 
-    data = []
+    encoder = json.JSONEncoder(
+        separators=(",", ":"),
+        ensure_ascii=False
+    )
 
-    for state, actions in q_table.items():
+    with open(
+        Q_TABLE_FILE,
+        "w",
+        encoding="utf-8",
+        buffering=1024 * 1024
+    ) as file:
 
-        data.append({
-            "state": state,
-            "actions": actions
-        })
+        file.write("[")
 
-    with open(Q_TABLE_FILE, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=4)
+        for index, (state, actions) in enumerate(q_table.items()):
+
+            if index > 0:
+                file.write(",")
+
+            item = {
+                "state": state,
+                "actions": actions
+            }
+
+            for chunk in encoder.iterencode(item):
+                file.write(chunk)
+
+        file.write("]")
+
+    print(f"Q-table sauvegardée : {len(q_table)} états.")
+
+
 
 
 # =========================
@@ -167,6 +209,7 @@ def load_q_table():
     if not os.path.exists(Q_TABLE_FILE):
         q_table = {}
         return
+    
 
     with open(Q_TABLE_FILE, "r", encoding="utf-8") as file:
         data = json.load(file)
@@ -178,6 +221,6 @@ def load_q_table():
         # JSON transforme les tuples en listes.
         # On reconstruit donc un tuple pour retrouver
         # des clés utilisables dans notre dictionnaire.
-        state = tuple(item["state"])
+        state = make_hashable(item["state"])
 
         q_table[state] = item["actions"]
