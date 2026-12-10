@@ -1,21 +1,29 @@
-from fastapi import FastAPI, WebSocket
-from q_learning import choose_action
-
-
+from fastapi import FastAPI
+from .training import evaluate
 app = FastAPI()
 
-@app.websocket("/ws/snake")
-async def snake_socket(websocket: WebSocket):
-    await websocket.accept()
 
-    while True:
-        command = await websocket.receive_text()
+print("Serveur uvicorn runing")
 
-        if command == "STEP":
-            state = command[state]
-            action = choose_action(state, False, True)
+@app.get("/snake/run/{number_run}")
+def get_games(number_run:int):
+    if not number_run :
+        return{
+            "success":False,
+            "data" : None,
+            "message" : "Le nombre de partie doit être renseignée"
+        }
 
-            await websocket.send_json({
-                "action": "LEFT",
-                "score": 12
-            })
+    data = []
+
+
+    for i in range(number_run):
+        run = evaluate("v1", 1)
+        data.append(run)
+
+    return {
+        "success" : True,
+        "data" : data,
+        "message" : "Ok",
+        "number_run" : number_run
+    }

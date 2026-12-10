@@ -1,243 +1,123 @@
-
-import random
-
-
-size = 8
-
-apple_eaten = 0
-is_killed = False
-victory = False
-
-game_map = []
-snake_body = []
+from .game import init_game, move_snake
+from .q_learning import choose_action, load_q_table
+from .training import get_encoded_state, convert_action
 
 
-def init_game_map():
-    return [
-        {
-            "coordinate": {
-                "x": index % size,
-                "y": index // size
-            },
-            "cell_type": "EMPTY"
-        }
-        for index in range(size ** 2)
-    ]
 
 
-def spawn_snake_head(game_map):
-    random_index = random.randrange(len(game_map))
-    game_map[random_index]["cell_type"] = "HEAD"
-
-    return game_map[random_index]["coordinate"].copy()
+def play_one(version, training=False):
 
 
-def spawn_apple(game_map):
-    available = [
-        index
-        for index, cell in enumerate(game_map)
-        if cell["cell_type"] == "EMPTY"
-    ]
+    load_q_table()
 
-    if not available:
-        return False
-
-    random_index = random.choice(available)
-    game_map[random_index]["cell_type"] = "APPLE"
-
-    return True
-
-
-def get_initial_direction(head):
-    available = []
-
-    if head["y"] > 0:
-        available.append("TOP")
-
-    if head["y"] < size - 1:
-        available.append("DOWN")
-
-    if head["x"] > 0:
-        available.append("LEFT")
-
-    if head["x"] < size - 1:
-        available.append("RIGHT")
-
-    return random.choice(available)
-
-
-def init_game():
-    global apple_eaten, is_killed, victory
+    game_map, snake_body, direction = init_game()
 
     apple_eaten = 0
-    is_killed = False
-    victory = False
-
-    game_map = init_game_map()
-
-    snake_body = [spawn_snake_head(game_map)]
-
-    spawn_apple(game_map)
-
-    current_direction = get_initial_direction(snake_body[0])
-
-    return game_map, snake_body, current_direction
+    total_reward = 0
+    steps = 0
 
 
 
-def get_position_item(game_map, item):
+    state = get_encoded_state(
+        game_map,
+        snake_body,
+        direction,
+        apple_eaten,
+        version
+    )
 
-    allowed_item = ["HEAD", "SNAKE", "APPLE", "EMPTY"]
+    collection_game_map = []
 
-    if item not in allowed_item:
-        raise ValueError(
-            f"Item invalide. Valeurs autorisées : {allowed_item}"
+    done = False
+    event = None
+
+    while not done and steps < 5000:
+
+        decision = choose_action(
+            state,
+            training,
+            return_details=True
         )
 
-    return [
-        cell["coordinate"]
-        for cell in game_map
-        if cell["cell_type"] == item
-    ]
+        action = decision["action"]
 
+        # 3. Conversion de la direction
 
-def is_eating(new_head, game_map):
+        new_direction = convert_action(
+            action,
+            direction
+        )
 
-    apples = get_position_item(game_map, "APPLE")
-
-    return bool(apples and new_head == apples[0])
-
-
-def detect_collision(new_head, snake_body, eating):
-
-    if not (
-        0 <= new_head["x"] < size
-        and 0 <= new_head["y"] < size
-    ):
-        return "WALL_COLLISION"
-
-    body_to_check = snake_body if eating else snake_body[:-1]
-
-    if new_head in body_to_check:
-        return "BODY_COLLISION"
-
-    return None
-
-
-
-
-def sync_game_map(game_map, snake_body):
-
-    # Vider toutes les cellules sauf les pommes
-    for cell in game_map:
-        if cell["cell_type"] != "APPLE":
-            cell["cell_type"] = "EMPTY"
-
-    # Replacer le serpent
-    for index, segment in enumerate(snake_body):
-
-        x = segment["x"]
-        y = segment["y"]
-
-        cell_index = y * size + x
-
-        if index == 0:
-            game_map[cell_index]["cell_type"] = "HEAD"
-        else:
-            game_map[cell_index]["cell_type"] = "SNAKE"
-
-
-
-
-def move_snake(direction, game_map, snake_body):
-    global apple_eaten, is_killed, victory
-
-    old_head = snake_body[0]
-    new_head = old_head.copy()
-
-    # Calcul de la nouvelle position
-    match direction:
-
-        case "TOP":
-            new_head["y"] -= 1
-
-        case "DOWN":
-            new_head["y"] += 1
-
-        case "LEFT":
-            new_head["x"] -= 1
-
-        case "RIGHT":
-            new_head["x"] += 1
-
-        case _:
-            raise ValueError("Direction inconnue")
-
-    # Détection de la pomme
-    eating = is_eating(new_head, game_map)
-
-    # Détection des collisions
-    collision = detect_collision(new_head, snake_body, eating)
-
-    if collision:
-        is_killed = True
-        return collision
-
-    # Ajouter la nouvelle tête
-    snake_body.insert(0, new_head)
-
-    # Retirer la queue si aucune pomme mangée
-    if not eating:
-        snake_body.pop()
-
-    # Synchroniser la grille
-    sync_game_map(game_map, snake_body)
-
-    # Gestion de la pomme
-    if eating:
-        apple_eaten += 1
-
-        # Vérifier la victoire avant de générer une pomme
-        if len(snake_body) == size ** 2:
-            victory = True
-            return "WIN"
-
-        spawn_apple(game_map)
-
-        return "EAT"
-
-    return "MOVE"
-
-
-
-
-def game_start():
-    from .state import calculate_reward
-
-    global game_map, snake_body
-
-    game_map, snake_body, current_direction = init_game()
-
-    while not is_killed and not victory:
-
+        # 4. Déplacement
         event = move_snake(
-            current_direction,
+            new_direction,
             game_map,
             snake_body
         )
 
-        reward = calculate_reward(event)
 
-        print({
-            "event": event,
-            "reward": reward,
-            "score": apple_eaten
-        })
+        if event == "EAT":
+            apple_eaten += 1
 
-        if event in ["DEATH", "WIN"]:
-            break
+
+
+        # 6. Fin de partie
+
+        done = event in (
+            "WALL_COLLISION",
+            "BODY_COLLISION",
+            "WIN"
+        )
+
+        # 7. Nouvel état
+
+        if done:
+
+            next_state = None
+
+        else:
+
+            next_state = get_encoded_state(
+                game_map,
+                snake_body,
+                new_direction,
+                apple_eaten,
+                version
+            )
+
+        # Mise à jours de la collection de la map
+        collection_game_map.append(game_map)
+
+        # 9. Préparation du tour suivant
+
+        state = next_state
+        direction = new_direction
+
+        steps += 1
+
+    # =====================================================
+    # FIN DE PARTIE : CALCUL DES STATISTIQUES
+    # =====================================================
+
+
+
+
+    if event not in ("WALL_COLLISION", "BODY_COLLISION", "WIN"):
+        result = "TIMEOUT"
+    else:
+        result = event
+
+    print(f" Résultats de la partie : \n Steps : {steps} \n Pommes : {apple_eaten} \n Issus : {result}")
+
+    return {
+        "steps": steps,
+        "apples": apple_eaten,
+        "result": result,
+        "data" : collection_game_map
+    }
+
 
 
 
 if __name__ == "__main__":
-    game_start()
+    play_one("v1", False)

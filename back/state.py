@@ -1,5 +1,5 @@
 
-from .main import get_position_item
+from .game import get_position_item
 
 
 # ============================================================
@@ -217,7 +217,6 @@ def get_state(
     return {
         "position_apple": position_apple,
         "position_head": position_head,
-
         "snake_body": tuple(
             (part["x"], part["y"])
             for part in snake_body
@@ -236,7 +235,13 @@ def get_state(
             position_head,
             last_direction,
             size
-        )
+        ),
+        "flood_fill": flood_fill(
+            map_game,
+            snake_body,
+            last_direction,
+            size
+        ),
     }
 
 
@@ -282,14 +287,25 @@ def encode_state(state):
         else "FAR"
     )
 
+
+    flood = state["flood_fill"]
+    size = state["map_size"]
+
+    flood_left = encode_flood(flood["left"], size)
+    flood_right = encode_flood(flood["right"], size)
+    flood_straight = encode_flood(flood["straight"], size)
+
     return (
         state["local_map"],
-        apple_front,
-        apple_back,
-        apple_left,
-        apple_right,
+        #apple_front,
+        #apple_back,
+        #apple_left,
+        #apple_right,
         len(state["snake_body"]),
-        distance_apple
+        distance_apple,
+        flood_left,
+        flood_right,
+        flood_straight
     )
 
 
@@ -346,6 +362,122 @@ def encode_state_v2(state):
     )
 
 
+
+# ==================================
+# UTILITAIRE
+# ==================================
+
+def flood_fill(game_map: list, snake_body: list, last_direction: str, size: int):
+    """
+    Évalue l'espace accessible après trois déplacements possibles.
+
+    Retourne le nombre de cases accessibles  dans les trois directions possibles 
+    0 = mur ou obstacle
+    """
+
+    directions = {
+        "TOP": (0, -1),
+        "RIGHT": (1, 0),
+        "DOWN": (0, 1),
+        "LEFT": (-1, 0)
+    }
+
+    # Vecteur de déplacement actuel
+    dx, dy = directions[last_direction]
+
+    # Calcul des directions relatives
+    right = (-dy, dx)
+    left = (dy, -dx)
+
+    possible_directions = {
+        "left": left,
+        "right": right,
+        "straight": (dx, dy)
+    }
+
+    # Création d'une map indépendante
+    occupied = {
+        (part["x"], part["y"])
+        for part in snake_body[:-1]
+    }
+
+    results = {}
+
+    for name, (move_x, move_y) in possible_directions.items():
+
+        # Position de la nouvelle tête
+        head_x = snake_body[0]["x"] + move_x
+        head_y = snake_body[0]["y"] + move_y
+
+        # Collision avec les murs
+        if not (0 <= head_x < size and 0 <= head_y < size):
+            results[name] = 0
+            continue
+
+        # Collision avec le corps
+        if (head_x, head_y) in occupied:
+            results[name] = 0
+            continue
+
+        # Simulation du déplacement
+        simulated_body = [(head_x, head_y)] + [
+            (part["x"], part["y"])
+            for part in snake_body[:-1]
+        ]
+
+        # Nouveaux obstacles après déplacement de la queue
+        simulated_occupied = set(simulated_body[:-1])
+
+        # Flood fill depuis la nouvelle tête
+        visited = set()
+        queue = [(head_x, head_y)]
+
+        while queue:
+
+            x, y = queue.pop(0)
+
+            if (x, y) in visited:
+                continue
+
+            if not (0 <= x < size and 0 <= y < size):
+                continue
+
+            if (x, y) in simulated_occupied:
+                continue
+
+            visited.add((x, y))
+
+            for offset_x, offset_y in directions.values():
+
+                next_x = x + offset_x
+                next_y = y + offset_y
+
+                if (next_x, next_y) not in visited:
+                    queue.append((next_x, next_y))
+
+        results[name] = len(visited)
+
+    return results
+
+
+def encode_flood(value, size):
+    """
+        Encode les valeurs d'air disponible pour le snake en entier pour éviter le découplage des states dans la mémoires
+    """
+
+    total_cells = size ** 2
+
+    if value <= total_cells * 0.05:
+        return 0
+
+    elif value <= total_cells * 0.15:
+        return 1
+
+    elif value <= total_cells * 0.35:
+        return 2
+
+    return 3
+
 # ============================================================
 # REWARD
 # ============================================================
@@ -360,7 +492,7 @@ def calculate_reward(event, old_distance=None, new_distance=None):
             return 10
 
         case "DEATH" | "WALL_COLLISION" | "BODY_COLLISION":
-            return -10
+            return -13
 
         case "WIN":
             return 50

@@ -1,7 +1,7 @@
 
 from . import q_learning
 
-from .main import init_game, move_snake
+from .game import init_game, move_snake
 from .state import (
     get_state,
     encode_state,
@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 
 
 SIZE = 8
-MAX_STEPS = 5000
+MAX_STEPS = 3000
 
 DIRECTIONS = ["TOP", "RIGHT", "DOWN", "LEFT"]
 
@@ -202,6 +202,9 @@ def convert_action(action, current_direction):
 # ENCODAGE DE L'ÉTAT
 # =========================================================
 
+
+
+
 def get_encoded_state(
     game_map,
     snake_body,
@@ -249,10 +252,13 @@ def get_encoded_state(
 def train_episode(version, training=True):
 
     game_map, snake_body, direction = init_game()
+    print(game_map)
 
     apple_eaten = 0
     total_reward = 0
     steps = 0
+
+    history_direction = []
 
     run_stats = create_run_stats()
 
@@ -362,7 +368,6 @@ def train_episode(version, training=True):
         # 7. Nouvel état
 
         if done:
-
             next_state = None
 
         else:
@@ -391,7 +396,7 @@ def train_episode(version, training=True):
 
         state = next_state
         direction = new_direction
-
+        history_direction.append(new_direction)
         steps += 1
 
     # =====================================================
@@ -421,7 +426,10 @@ def train_episode(version, training=True):
     else:
         result = event
 
+    
+    print(history_direction)
     return {
+        "game_map" : game_map,
         "steps": steps,
         "apples": apple_eaten,
         "reward": total_reward,
@@ -461,7 +469,7 @@ def evaluate(version, number_episodes):
     max_reward = float("-inf")
     longest_game = 0
 
-    for episode in range(number_episodes):
+    for i in range(number_episodes):
 
         result = train_episode(
             version,
@@ -480,7 +488,7 @@ def evaluate(version, number_episodes):
         # Une seule entrée complète par partie
 
         episodes_details.append({
-            "episode": episode + 1,
+            "episode": i + 1,
             "apples": apples,
             "reward": reward,
             "steps": steps,
@@ -498,12 +506,12 @@ def evaluate(version, number_episodes):
         max_reward = max(max_reward, reward)
         longest_game = max(longest_game, steps)
 
-        if (episode + 1) % 100 == 0:
+        if (i + 1) % 100 == 0:
 
             print(
-                f"Episode {episode + 1}/{number_episodes} | "
-                f"Pommes moyennes : {total_apples / (episode + 1):.2f} | "
-                f"Reward moyenne : {total_reward / (episode + 1):.2f}"
+                f"Episode {i + 1}/{number_episodes} | "
+                f"Pommes moyennes : {total_apples / (i + 1):.2f} | "
+                f"Reward moyenne : {total_reward / (i + 1):.2f}"
             )
 
     # =====================================================
@@ -588,11 +596,11 @@ def evaluate(version, number_episodes):
         )
     )
 
-    best_games = ranking[-10:][::-1]
-    worst_games = ranking[:10]
+    best_games = ranking[-1:][::-1]
+    worst_games = ranking[:1]
 
     print("\n" + "=" * 70)
-    print("                 TOP 10 MEILLEURES PARTIES")
+    print("                 MEILLEURE PARTIE")
     print("=" * 70)
 
     for rank, game in enumerate(best_games, 1):
@@ -604,11 +612,11 @@ def evaluate(version, number_episodes):
         )
 
     print("\n" + "=" * 70)
-    print("                   TOP 10 PIRES PARTIES")
+    print("                   PIRES PARTIE")
     print("=" * 70)
 
     for rank, game in enumerate(worst_games, 1):
-
+        
         print_run_details(
             rank,
             game,
@@ -648,7 +656,7 @@ def evaluate(version, number_episodes):
 def train(version: str, number_episodes: int) -> None:
 
     q_learning.load_q_table()
-
+    number_state_pre = len(q_learning.q_table)
     total_apples = 0
 
     for episode in range(1, number_episodes + 1):
@@ -680,9 +688,10 @@ def train(version: str, number_episodes: int) -> None:
 
     q_learning.save_q_table()
 
-    print("Nombre d'états appris :", len(q_learning.q_table))
+    print("Nombre d'états appris dans la session de ", number_episodes," : ",  len(q_learning.q_table) - number_state_pre)
+    print("=" * 130)
     print("Entraînement terminé")
-
+    print("=" * 130 )
 
 # =========================================================
 # MAIN
@@ -697,15 +706,19 @@ if __name__ == "__main__":
         title="Snake AI - V1"
     ):
 
-        #train("v1", 100_000)
+        for i in range(1): #Boucle pour lancer plusieurs session d'entrainements 
 
-        evaluate("v1", 20000)
+            #train("v1", 100_000)
 
-        duration = time.perf_counter() - start
+            evaluate("v1", 1)
 
-        minutes = int(duration // 60)
-        seconds = duration % 60
+            duration = time.perf_counter() - start
 
-        print(
-            f"\nDurée : {minutes} min {seconds:.2f} sec"
-        )
+            minutes = int(duration // 60)
+            seconds = duration % 60
+
+            q_learning.EPSILON = 1
+
+            print(
+                f"\nDurée : {minutes} min {seconds:.2f} sec"
+            )

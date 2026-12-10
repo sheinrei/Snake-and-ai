@@ -2,7 +2,8 @@
 import random
 import json
 import os
-import tempfile
+from time import perf_counter
+
 
 # =========================
 # CONFIGURATION
@@ -13,9 +14,9 @@ ACTIONS = ("STRAIGHT", "LEFT", "RIGHT")
 ALPHA = 0.1          # Vitesse d'apprentissage
 GAMMA = 0.9          # Importance des récompenses futures
 
-EPSILON = 0.015   # Probabilité initiale d'exploration
-EPSILON_MIN = 0.015 # Exploration minimale
-EPSILON_DECAY = 1  # Diminution progressive 
+EPSILON = 1   # Probabilité initiale d'exploration
+EPSILON_MIN = 0.04 # Exploration minimale
+EPSILON_DECAY = 0.99995  # Diminution progressive 
 
 Q_TABLE_FILE = "q_table.json"
 
@@ -37,6 +38,8 @@ def make_hashable(value):
         return tuple(make_hashable(item) for item in value)
 
     return value
+
+
 
 def get_q_values(state, create=True):
 
@@ -65,7 +68,6 @@ def choose_action(state, training=True, return_details=False):
     """
 
     values = get_q_values(state, create=training)
-
     # Exploration
     explored = random.random() < EPSILON if training else False
 
@@ -203,7 +205,7 @@ def load_q_table():
     Charge une Q-table existante.
     Si aucun fichier n'existe, conserve une table vide.
     """
-
+    start_time = perf_counter()
     global q_table
 
     if not os.path.exists(Q_TABLE_FILE):
@@ -224,3 +226,8 @@ def load_q_table():
         state = make_hashable(item["state"])
 
         q_table[state] = item["actions"]
+
+    end_time = perf_counter();
+    total_time = end_time - start_time
+
+    print(f"Chargement de la Q table : {total_time:.2f} secondes")

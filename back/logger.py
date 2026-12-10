@@ -12,9 +12,7 @@ class MarkdownLogger:
     """
 
     def __init__(self, filepath, title="Entraînement Snake"):
-        
-        if not loger_active:
-            return 
+    
         
         self.filepath = filepath
         self.title = title
@@ -40,6 +38,8 @@ class MarkdownLogger:
         return self
 
     def write(self, message):
+        if not loger_active:
+            return 
         self.original_stdout.write(message)
         self.file.write(message)
 
