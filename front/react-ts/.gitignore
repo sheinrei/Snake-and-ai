@@ -13,9 +13,12 @@ dist-ssr
 *.local
 
 
+
+#Back
 storage-q-table
 q_table.json
-
+venv
+__pycache__
 
 # Editor directories and files
 .vscode/*
